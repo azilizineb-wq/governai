@@ -2,6 +2,10 @@
 
 Control layer for enterprise AI usage.
 
+**[▶ Live demo](https://azilizineb-wq.github.io/governai/)**: the classifier runs in your browser, nothing is sent anywhere.
+
+![GovernAI dashboard](apercu.png)
+
 ---
 
 Companies are already using AI across workflows.
@@ -46,7 +50,9 @@ pip install -r requirements.txt
 python run.py
 ```
 
-http://localhost:8000
+Open http://localhost:8000 for the dashboard. Copy `.env.example` to `.env` to add your OpenAI key, a local model or a sovereign cloud endpoint.
+
+Without any key, the proxy still classifies and routes every request: BLOCKED requests are rejected and never leave GovernAI, and RESTRICTED requests are held until a sovereign endpoint is configured (they never fall back to an external model).
 
 ---
 
@@ -137,6 +143,7 @@ governai/
 │   ├── router.py
 │   ├── models.py
 │   └── config.py
+├── index.html     # dashboard (live demo on GitHub Pages)
 ├── demo.py
 ├── run.py
 ├── requirements.txt
@@ -158,4 +165,6 @@ GovernAI inspects and enforces every request in real time.
 
 ## Status
 
-Functional MVP.
+Functional MVP: classifier (12/12 on the demo set), routing, audit log and metrics.
+
+Next: fine-tuned classifier, authentication and per-team policies, persistent audit log.
