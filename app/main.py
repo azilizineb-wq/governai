@@ -1,13 +1,17 @@
 import time
 import uuid
+from collections import Counter
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .models import ChatRequest
 from .classifier import classify_prompt
 from .router import route_request
 
-app = FastAPI()
+app = FastAPI(title="GovernAI", description="Control layer for enterprise AI usage")
+DASHBOARD = Path(__file__).resolve().parent.parent / "index.html"
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,9 +29,30 @@ async def health():
     return {"status": "ok"}
 
 
+@app.get("/", include_in_schema=False)
+async def dashboard():
+    return FileResponse(DASHBOARD)
+
+
 @app.get("/audit")
 async def audit():
-    return AUDIT_LOG[-20:]
+    """Last 20 routing decisions, most recent first."""
+    return {"entries": AUDIT_LOG[-20:][::-1]}
+
+
+@app.get("/stats")
+async def stats():
+    """Aggregated metrics since the server started."""
+    total = len(AUDIT_LOG)
+    by_level = Counter(e["sensitivity"] for e in AUDIT_LOG)
+    by_dest = Counter(e["destination"] for e in AUDIT_LOG)
+    return {
+        "total_requests": total,
+        "sensitive_rate": round(100 * by_level["SENSITIVE"] / total) if total else 0,
+        "blocked": by_level["BLOCKED"],
+        "by_sensitivity": dict(by_level),
+        "by_destination": dict(by_dest),
+    }
 
 
 @app.post("/v1/chat/completions")

@@ -110,19 +110,45 @@ async def _call_openai(content: str) -> str:
         return f"[OpenAI unavailable: {str(e)}]"
 
 
-async def route_request(request: ChatRequest, classification: Classification) -> dict:
-    destination = ROUTING_TABLE.get(classification.level, "external")
-    user_content = request.messages[-1].content
+async def _call_sovereign(content: str) -> str:
+    """Sovereign cloud (Azure EU, OVH…). Until an endpoint is configured, the request is held:
+    restricted data must never fall back to an external model."""
+    url = os.getenv("SOVEREIGN_CLOUD_URL")
+    if not url:
+        return "[Sovereign cloud not configured: request held, not sent to any external model]"
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(url, json={"messages": [{"role": "user", "content": content}]})
+            r.raise_for_status()
+            data = r.json()
+            return data.get("choices", [{}])[0].get("message", {}).get("content", "No response from sovereign cloud.")
+    except Exception as e:
+        return f"[Sovereign cloud unavailable: {type(e).__name__}]"
 
+
+async def route_request(request: ChatRequest, classification: Classification) -> dict:
+    user_content = request.messages[-1].content
+    if not isinstance(user_content, str):
+        user_content = " ".join(part.get("text", "") for part in user_content if isinstance(part, dict))
+
+    # BLOCKED requests never leave GovernAI.
+    if classification.level == "BLOCKED":
+        print(f"[GovernAI] BLOCKED → rejected")
+        return _mock_response(
+            content="Request blocked by GovernAI: it appears to contain credentials or secrets. "
+                    "Remove them and try again.",
+            destination="blocked",
+            classification=classification,
+        )
+
+    destination = ROUTING_TABLE.get(classification.level, "external")
     print(f"[GovernAI] {classification.level} → {destination}")
 
     if destination == "local":
         content = await _call_ollama(user_content)
+    elif destination == "sovereign":
+        content = await _call_sovereign(user_content)
     else:
         content = await _call_openai(user_content)
 
-    return _mock_response(
-        content=content,
-        destination=destination,
-        classification=classification,
-    )
+    return _mock_response(content=content, destination=destination, classification=classification)
